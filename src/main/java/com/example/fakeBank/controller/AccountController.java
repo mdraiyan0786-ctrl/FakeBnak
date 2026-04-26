@@ -1,9 +1,20 @@
 package com.example.fakeBank.controller;
-
-import com.example.fakeBank.dto.AccountDTO;
+import com.example.fakeBank.dto.*;
+import com.example.fakeBank.entity.Transaction;
+import com.example.fakeBank.repository.TransactionRepository;
 import com.example.fakeBank.service.AccountService;
+import com.example.fakeBank.service.TransactionService;
+import org.hibernate.query.Page;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Pageable;
+//import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 @RestController
 @RequestMapping("/accounts")
@@ -12,37 +23,48 @@ public class AccountController {
     @Autowired
     private AccountService service;
 
-    // Create a new account
+    @Autowired
+    private TransactionRepository transactionRepo; // ✅ FIX
+
+    // CREATE ACCOUNT
     @PostMapping
-    public AccountDTO create(@RequestBody AccountDTO accDTO) {
-        // Convert DTO to entity inside service
-        return service.createAccount(accDTO.toEntity());
+    public AccountResponseDTO create(@RequestBody AccountRequestDTO dto) {
+        return service.createAccount(dto);
     }
 
-    // Deposit money
+    // DEPOSIT
     @PostMapping("/deposit")
-    public AccountDTO deposit(@RequestParam Long id, @RequestParam double amount) {
-        return service.deposit(id, amount);
+    public AccountResponseDTO deposit(@RequestBody TransactionDTO dto) {
+        return service.deposit(dto.getAccountId(), dto.getAmount());
     }
 
-    // Withdraw money
+    // WITHDRAW
     @PostMapping("/withdraw")
-    public AccountDTO withdraw(@RequestParam Long id, @RequestParam double amount) {
-        return service.withdraw(id, amount);
+    public AccountResponseDTO withdraw(@RequestBody TransactionDTO dto) {
+        return service.withdraw(dto.getAccountId(), dto.getAmount());
     }
 
-    // Transfer money between accounts
+    // TRANSFER
     @PostMapping("/transfer")
-    public String transfer(@RequestParam Long fromId,
-                           @RequestParam Long toId,
-                           @RequestParam double amount) {
-        service.transfer(fromId, toId, amount);
+    public String transfer(@RequestBody TransferDTO dto) {
+        service.transfer(dto.getFromId(), dto.getToId(), dto.getAmount());
         return "Transfer Successful";
     }
 
-    // Get account details
+    // GET ACCOUNT
     @GetMapping("/{id}")
-    public AccountDTO getAccount(@PathVariable Long id) {
+    public AccountResponseDTO getAccount(@PathVariable Long id) {
         return service.getAccount(id);
+    }
+
+    @GetMapping("/transactions/{accountId}")
+    public List<TransactionDTO> getTransactions(@PathVariable Long accountId) {
+
+        List<Transaction> list =
+                transactionRepo.findByFromAccountIdOrToAccountId(accountId, accountId);
+
+        return list.stream()
+                .map(TransactionDTO::new)
+                .toList();
     }
 }

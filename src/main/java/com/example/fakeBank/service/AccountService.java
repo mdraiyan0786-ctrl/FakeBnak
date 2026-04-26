@@ -1,13 +1,20 @@
 package com.example.fakeBank.service;
 
 import com.example.fakeBank.dto.AccountDTO;
+import com.example.fakeBank.dto.AccountRequestDTO;
+import com.example.fakeBank.dto.AccountResponseDTO;
 import com.example.fakeBank.entity.Account;
+import com.example.fakeBank.entity.Transaction;
 import com.example.fakeBank.exception.InsufficientBalanceException;
 import com.example.fakeBank.exception.ResourceNotFoundException;
+import com.example.fakeBank.mapper.AccountMapper;
 import com.example.fakeBank.repository.AccountRepository;
+import com.example.fakeBank.repository.TransactionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
 
 @Service
 public class AccountService {
@@ -15,34 +22,83 @@ public class AccountService {
     @Autowired
     private AccountRepository repo;
 
-    public AccountDTO createAccount(Account acc) {
+    @Autowired
+    private TransactionRepository transactionRepo;
+
+    // CREATE ACCOUNT
+    public AccountResponseDTO createAccount(AccountRequestDTO dto) {
+        Account acc = AccountMapper.toEntity(dto);
         Account saved = repo.save(acc);
-        return new AccountDTO(saved);
+        return AccountMapper.toDTO(saved);
     }
 
-    public AccountDTO deposit(Long id, double amount) {
+    // DEPOSIT
+    public AccountResponseDTO deposit(Long id, double amount) {
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException("Amount must be positive");
+        }
+
         Account acc = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+
         acc.setBalance(acc.getBalance() + amount);
         repo.save(acc);
-        return new AccountDTO(acc);
+
+        // ✅ SAVE TRANSACTION
+        Transaction t = new Transaction();
+        t.setToAccountId(id);
+        t.setAmount(amount);
+        t.setType("DEPOSIT");
+        t.setTimestamp(LocalDateTime.now());
+        transactionRepo.save(t);
+
+        return AccountMapper.toDTO(acc);
     }
 
-    public AccountDTO withdraw(Long id, double amount) {
+    // WITHDRAW
+    public AccountResponseDTO withdraw(Long id, double amount) {
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException("Amount must be positive");
+        }
+
         Account acc = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+
         if (acc.getBalance() < amount) {
             throw new InsufficientBalanceException("Insufficient Balance");
         }
+
         acc.setBalance(acc.getBalance() - amount);
         repo.save(acc);
-        return new AccountDTO(acc);
+
+        // ✅ SAVE TRANSACTION
+        Transaction t = new Transaction();
+        t.setFromAccountId(id);
+        t.setAmount(amount);
+        t.setType("WITHDRAW");
+        t.setTimestamp(LocalDateTime.now());
+        transactionRepo.save(t);
+
+        return AccountMapper.toDTO(acc);
     }
 
+    // TRANSFER
     @Transactional
     public void transfer(Long fromId, Long toId, double amount) {
+
+        if (fromId.equals(toId)) {
+            throw new IllegalArgumentException("Cannot transfer to same account");
+        }
+
+        if (amount <= 0) {
+            throw new IllegalArgumentException("Amount must be positive");
+        }
+
         Account from = repo.findById(fromId)
                 .orElseThrow(() -> new ResourceNotFoundException("Sender not found"));
+
         Account to = repo.findById(toId)
                 .orElseThrow(() -> new ResourceNotFoundException("Receiver not found"));
 
@@ -55,11 +111,22 @@ public class AccountService {
 
         repo.save(from);
         repo.save(to);
+
+        // ✅ SAVE TRANSACTION
+        Transaction t = new Transaction();
+        t.setFromAccountId(fromId);
+        t.setToAccountId(toId);
+        t.setAmount(amount);
+        t.setType("TRANSFER");
+        t.setTimestamp(LocalDateTime.now());
+        transactionRepo.save(t);
     }
 
-    public AccountDTO getAccount(Long id) {
+    // GET ACCOUNT
+    public AccountResponseDTO getAccount(Long id) {
         Account acc = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
-        return new AccountDTO(acc);
+
+        return AccountMapper.toDTO(acc);
     }
 }
